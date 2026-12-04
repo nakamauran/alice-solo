@@ -57,12 +57,13 @@ check("控えが無ければ current は None", w.current() is None)
 check("控えが無ければ forecast も None", w.forecast() is None)
 check("天気キーも None", w.today_key() is None)
 w.data = dict(parsed); w.data["date"] = "2026-11-27"
-check("current が返る", w.current()["key"] == "weather.sunny")
+# 控えの鮮度は「今日・昨日」で見るので、固定の NOW を渡す（実行日に依存させない）
+check("current が返る", w.current(NOW)["key"] == "weather.sunny")
 f = w.forecast(NOW)   # 9時 -> 次は昼(11時)
 check("このあとの天気は昼", f["key"] == "weather.cloudy", f.get("slot_label"))
 f2 = w.forecast(datetime(2026,11,27,23,0))
 check("夜遅くは夜の区分", f2["key"] == "weather.rain")
-check("likes に渡す天気キー", w.today_key() == "weather.sunny")
+check("likes に渡す天気キー", w.today_key(NOW) == "weather.sunny")
 w.set_location({"label":"東京都","latitude":35.68,"longitude":139.69})
 check("地点を変えたら控えを捨てる", w.data == {})
 

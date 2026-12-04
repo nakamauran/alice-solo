@@ -82,6 +82,46 @@ THEME_LABELS = {
 }
 
 THEME_FILE = C.DATA_DIR / "theme.json"
+# チェック印の画像の置き場。色ごとに1枚作って使い回す。
+UI_CACHE_DIR = C.DATA_DIR / "ui_cache"
+
+
+def _check_image(color: str) -> str | None:
+    """指定色のチェック印 PNG を作り、スタイルシート用のパスを返す。
+
+    スタイルシートで QCheckBox::indicator を塗ると、Qt は既定のチェック印を
+    描かなくなる。淡いテーマでは accent の塗りが地とほぼ同じ色なので、
+    チェックが付いていないように見えていた。印は自前で描く。
+    QGuiApplication が無い（テストなど）・書けない場合は None。
+    """
+    try:
+        from PySide6 import QtCore, QtGui
+        if QtGui.QGuiApplication.instance() is None:
+            return None
+        name = "check_" + color.lstrip("#").lower() + ".png"
+        path = UI_CACHE_DIR / name
+        if not path.is_file():
+            UI_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            size = 32                        # 16px 表示の2倍で描いて高DPIでも滲ませない
+            img = QtGui.QImage(size, size, QtGui.QImage.Format_ARGB32)
+            img.fill(QtCore.Qt.transparent)
+            painter = QtGui.QPainter(img)
+            painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+            pen = QtGui.QPen(QtGui.QColor(color), size * 0.13)
+            pen.setCapStyle(QtCore.Qt.RoundCap)
+            pen.setJoinStyle(QtCore.Qt.RoundJoin)
+            painter.setPen(pen)
+            painter.drawPolyline(QtGui.QPolygonF([
+                QtCore.QPointF(size * 0.22, size * 0.52),
+                QtCore.QPointF(size * 0.42, size * 0.72),
+                QtCore.QPointF(size * 0.78, size * 0.30),
+            ]))
+            painter.end()
+            if not img.save(str(path), "PNG"):
+                return None
+        return path.as_posix()
+    except Exception:
+        return None
 
 
 def load_theme() -> dict:
@@ -115,6 +155,13 @@ def build_stylesheet(theme: dict | None = None) -> str:
     t = dict(DEFAULT_THEME)
     if theme:
         t.update({k: v for k, v in theme.items() if k in DEFAULT_THEME})
+
+    # チェック印。チェックボックスは accent の上なので on_accent、
+    # メニューは surface の上なので本文色で描く。
+    box_mark = _check_image(t["on_accent"])
+    menu_mark = _check_image(t["text"])
+    box_img = f"image: url({box_mark});" if box_mark else ""
+    menu_img = f"image: url({menu_mark});" if menu_mark else ""
 
     return f"""
 QWidget, QDialog {{
@@ -187,7 +234,8 @@ QCheckBox::indicator {{
 }}
 QCheckBox::indicator:checked {{
   background-color: {t['accent']};
-  border: 1px solid {t['accent']};
+  border: 1px solid {t['accent_border']};
+  {box_img}
 }}
 
 QSlider::groove:horizontal {{
@@ -257,6 +305,9 @@ QMenu {{
 QMenu::item {{ padding: 6px 22px; border-radius: 6px; }}
 QMenu::item:selected {{ background-color: {t['highlight']}; color: {t['text']}; }}
 QMenu::item:disabled {{ color: {t['text_sub']}; }}
+/* QMenu::item を塗ると Windows で既定のチェック印が消えるので自前で描く */
+QMenu::indicator {{ width: 14px; height: 14px; left: 4px; }}
+QMenu::indicator:checked {{ {menu_img} }}
 QMenu::separator {{ height: 1px; background: {t['accent_border']}; margin: 4px 8px; }}
 
 QMessageBox {{ background-color: {t['background']}; }}

@@ -7,7 +7,7 @@
 ; ここへ書き写す。手で直さないこと（§10 の一元管理）。
 
 #define AppName      "Alice Solo"
-#define AppVersion   "1.0.1"
+#define AppVersion   "1.0.2"
 #define AppPublisher "nakamauran"
 #define AppExeName   "AliceSolo.exe"
 #define AppURL       "https://github.com/nakamauran/alice-solo"
@@ -95,7 +95,8 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{userappdata}\Alice');
+    // v1.0.2 から AliceSolo。旧 Alice はサーバ連携版と共用なので、ここでは消さない。
+    DataDir := ExpandConstant('{userappdata}\AliceSolo');
     if DirExists(DataDir) then
     begin
       if MsgBox('保存データ（好感度・日記・メモ・設定）も削除しますか？'

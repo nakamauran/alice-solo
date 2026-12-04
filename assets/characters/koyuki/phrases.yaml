@@ -100,6 +100,36 @@ shared:
   - いまは{weather}みたい。気温はちょっと分からないや。
   - 外は{weather}。気温までは分からなかった。
   - '{weather}みたい。……気温は見られなかったけど。'
+  weather_temp_now:
+  - いまは{temp}度。
+  - 気温は{temp}度くらい。
+  - いま{temp}度だって。
+  - ……{temp}度くらいかな。
+  - 外は{temp}度。
+  weather_day_range:
+  - '{day}は最高{max}度、最低{min}度。'
+  - '{day}の気温は{min}度から{max}度くらい。'
+  - '{day}は高くて{max}度、低くて{min}度だって。'
+  - '{day}は{max}度まで上がって、{min}度まで下がるみたい。'
+  - '{day}の最高は{max}度、最低は{min}度。'
+  weather_day_pop:
+  - 降水確率は{pop}%。
+  - 雨の確率は{pop}%だって。
+  - 降水確率、{pop}%。
+  - 雨が降る確率は{pop}%みたい。
+  - ……降水確率は{pop}%。
+  weather_umbrella:
+  - 傘、持っていったほうがいいかも。
+  - ……出かけるなら傘があると安心。
+  - 傘、忘れないでね。
+  - 濡れないように、傘はあったほうがいいよ。
+  - ……折りたたみ傘、入れておく？
+  weather_tomorrow:
+  - 明日は{weather}みたい。
+  - 明日は{weather}になるって。
+  - ……明日は{weather}。
+  - 明日の予報は{weather}。
+  - 明日は{weather}だって。
   follow_up:
     time:
     - ……時間、どうかした？

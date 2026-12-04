@@ -5,10 +5,17 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
-APP_NAME = "Alice"
+# 保存フォルダの名前。サーバ連携版の Alice も %APPDATA%/Alice を使うため、
+# 同じ名前だと両方を起動したときに設定・状態を読み合ってしまう。
+# Solo 版は AliceSolo に分ける（v1.0.2）。
+DATA_DIR_NAME = "AliceSolo"
+# v1.0.1 までの保存先。初回だけここから引き継ぐ（migrate_legacy_data）。
+LEGACY_DATA_DIR_NAME = "Alice"
+APP_NAME = DATA_DIR_NAME   # 旧名。互換のため残す
 
 # ---------------------------------------------------------------- パス解決
 
@@ -40,12 +47,21 @@ BUNDLED_CHARACTERS_DIR = ASSETS_DIR / "characters"
 CONFIG_YAML = ASSETS_DIR / "config.yaml"
 
 
-def app_data_dir() -> Path:
-    """%APPDATA%/Alice。Windows 以外では ~/.local/share/Alice に落とす。"""
+def _data_base() -> Path:
     base = os.environ.get("APPDATA")
     if base:
-        return Path(base) / APP_NAME
-    return Path.home() / ".local" / "share" / APP_NAME
+        return Path(base)
+    return Path.home() / ".local" / "share"
+
+
+def app_data_dir() -> Path:
+    """%APPDATA%/AliceSolo。Windows 以外では ~/.local/share/AliceSolo に落とす。"""
+    return _data_base() / DATA_DIR_NAME
+
+
+def legacy_data_dir() -> Path:
+    """v1.0.1 までの保存先（%APPDATA%/Alice）。サーバ連携版と共用だった。"""
+    return _data_base() / LEGACY_DATA_DIR_NAME
 
 
 DATA_DIR = app_data_dir()
@@ -70,6 +86,59 @@ NEWS_HTML = NEWS_DIR / "today_news.html"
 def ensure_dirs() -> None:
     for d in (DATA_DIR, SELF_DIR, NEWS_DIR, USER_CHARACTERS_DIR):
         d.mkdir(parents=True, exist_ok=True)
+
+
+# 旧保存先から引き継ぐもの。Solo 版が作るものだけに絞る。
+# サーバ連携版のファイルまで持ってこないよう、フォルダ丸ごとは写さない。
+LEGACY_FILES = ("user_config.json", "state.json", "window_pos.json",
+                "local_store.db", "hud_pos.json", "theme.json")
+LEGACY_DIRS = ("self", "news", "characters")
+# user_config.json にこのキーがあれば Solo 版が書いたものとみなす
+_SOLO_CONFIG_KEYS = ("weather_configured", "mailbox_icon_mode", "character_pack")
+
+
+def _looks_like_solo_data(old: Path) -> bool:
+    """旧フォルダの中身が Solo 版のものか。サーバ連携版だけなら写さない。"""
+    import json
+    cfg = old / "user_config.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict) and any(k in data for k in _SOLO_CONFIG_KEYS):
+        return True
+    # 設定が読めなくても、Solo 版にしか無い自我エンジンの控えがあれば Solo 版
+    return (old / "self" / "affinity.json").is_file() \
+        and (old / "local_store.db").is_file()
+
+
+def migrate_legacy_data(new: Path | None = None, old: Path | None = None) -> bool:
+    """v1.0.1 までの保存先から1度だけ引き継ぐ。戻り値は写したかどうか。
+
+    - 新しい保存先がすでにあれば何もしない（2回目以降・新規利用者）
+    - 写すのはコピー。旧フォルダは消さない（サーバ連携版が使っている）
+    - 失敗しても起動は止めない
+    """
+    new = Path(new or DATA_DIR)
+    old = Path(old or legacy_data_dir())
+    if new.exists() or not old.is_dir() or new.resolve() == old.resolve():
+        return False
+    if not _looks_like_solo_data(old):
+        return False
+    try:
+        new.mkdir(parents=True, exist_ok=True)
+        for name in LEGACY_FILES:
+            src = old / name
+            if src.is_file():
+                shutil.copy2(src, new / name)
+        for name in LEGACY_DIRS:
+            src = old / name
+            if src.is_dir():
+                shutil.copytree(src, new / name, dirs_exist_ok=True)
+        (new / "migrated_from.txt").write_text(str(old), encoding="utf-8")
+    except OSError:
+        return False
+    return True
 
 
 # ---------------------------------------------------------------- A.1 状態
@@ -194,6 +263,9 @@ SPRITE_CACHE_SIZE = 3
 # HUD（§4）
 HUD_WIDTH = 240
 HUD_HEIGHT = 196
+# HUD を出している間の更新間隔。CPU・好感度・気分をこの間隔で描き直す。
+# 隠している間は止める。運用値は config.yaml の hud.refresh_ms。
+HUD_REFRESH_MS = 2_000
 TIER_UP_BUBBLE_BORDER_COLOR = "#e07856"   # 層が上がった日の吹き出し枠（暫定値）
 
 # 瞬き（§6.2）

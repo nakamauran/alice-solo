@@ -63,6 +63,9 @@ class WeatherService:
             "longitude": self.location.get("longitude"),
             "hourly": "temperature_2m,weather_code",
             "current": "temperature_2m,weather_code",
+            # 1日ぶんの見通し（最高・最低気温、降水確率、代表の天気）
+            "daily": ("weather_code,temperature_2m_max,temperature_2m_min,"
+                      "precipitation_probability_max"),
             "forecast_days": 2,
             "timezone": timezone,
         }
@@ -134,9 +137,49 @@ class WeatherService:
                 "temp": temp,
             }
 
+        days = WeatherService._parse_daily(raw.get("daily") or {})
+
         if not buckets and not current:
             return None
-        return {"slots": buckets, "current": current}
+        return {"slots": buckets, "current": current, "days": days}
+
+    @staticmethod
+    def _parse_daily(daily: dict) -> dict[str, dict]:
+        """日付 -> {key, text, max, min, pop}。欠けた値は None。
+
+        日付で引けるようにしておくと、前日に取った控えからも
+        「今日」のぶん（前日から見た明日）を答えられる。
+        """
+        def num(seq, i):
+            try:
+                v = seq[i]
+                return None if v is None else round(float(v))
+            except (IndexError, TypeError, ValueError):
+                return None
+
+        out: dict[str, dict] = {}
+        dates = daily.get("time") or []
+        codes = daily.get("weather_code") or []
+        tmax = daily.get("temperature_2m_max") or []
+        tmin = daily.get("temperature_2m_min") or []
+        pops = daily.get("precipitation_probability_max") or []
+        for i, date in enumerate(dates):
+            code = None
+            try:
+                if i < len(codes) and codes[i] is not None:
+                    code = int(codes[i])
+            except (TypeError, ValueError):
+                code = None
+            key = cal.weather_key(code) if code is not None else None
+            out[str(date)] = {
+                "code": code,
+                "key": key,
+                "text": cal.label_of(key or "") if key else "",
+                "max": num(tmax, i),
+                "min": num(tmin, i),
+                "pop": num(pops, i),
+            }
+        return out
 
     # ------------------------------------------------------------ 参照
 
@@ -186,7 +229,28 @@ class WeatherService:
                 return out
         return slots.get("night")
 
-    def today_key(self) -> str | None:
+    def day_summary(self, now: datetime | None = None,
+                    offset: int = 0) -> dict | None:
+        """今日（offset=0）・明日（offset=1）の見通し。
+
+        {"text", "key", "max", "min", "pop"} を返す。控えが古い・日ごとの
+        データが無い（v1.0.1 以前の控え）・値が1つも無いときは None。
+        """
+        if not self.data:
+            return None
+        now = now or datetime.now()
+        if not self._is_fresh(now):
+            return None
+        days = self.data.get("days") or {}
+        day = days.get((now + timedelta(days=offset)).strftime("%Y-%m-%d"))
+        if not day:
+            return None
+        if day.get("max") is None and day.get("min") is None \
+                and day.get("pop") is None and not day.get("text"):
+            return None
+        return dict(day)
+
+    def today_key(self, now: datetime | None = None) -> str | None:
         """likes に渡す天気キー。取得できていなければ None。"""
-        cur = self.current()
+        cur = self.current(now)
         return cur.get("key") if cur else None

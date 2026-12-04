@@ -28,6 +28,10 @@ WEATHER_KEYWORDS = (
     "雨", "あめ", "雪", "ゆき", "晴れ", "はれ", "曇", "くもり",
     "傘", "かさ", "weather",
 )
+# 明日の見通しを答える言い方。FORECAST_HINTS より先に見る。
+TOMORROW_HINTS = ("明日", "あした", "あす")
+# 降水確率がこれ以上なら傘の一言を足す
+UMBRELLA_POP = 50
 FORECAST_HINTS = (
     "明日", "あした", "あす", "明後日", "予報", "これから",
     "午後", "夕方", "今夜", "今晩", "週末", "土日",
@@ -195,7 +199,9 @@ class DialogueEngine:
         # 2 / 3. 天気
         if _hit(norm, WEATHER_KEYWORDS):
             forecast = _hit(norm, FORECAST_HINTS)
-            said = self._weather_reply(forecast, tier, f)
+            tomorrow = _hit(norm, TOMORROW_HINTS)
+            said = self._weather_reply(forecast, tier, f,
+                                       now=now, tomorrow=tomorrow)
             if said:
                 return said, "weather"
 
@@ -237,7 +243,75 @@ class DialogueEngine:
             )
         return self.pool.pick(f"follow_up.{self._last_intent}", tier, **f)
 
-    def _weather_reply(self, forecast: bool, tier: str, f: dict) -> str | None:
+    def _day_summary(self, now, offset: int) -> dict | None:
+        """天気サービスから日ごとの見通しを取る。無い・失敗なら None。"""
+        get = getattr(self.weather_provider, "day_summary", None)
+        if not callable(get):
+            return None
+        try:
+            return get(now, offset)
+        except Exception:
+            return None
+
+    def _day_outlook(self, day: dict | None, day_label: str,
+                     tier: str, f: dict) -> str:
+        """「今日は最高◯度、最低◯度。降水確率は◯%。」の部分。
+
+        取れた値だけで組む。何も無ければ空文字。
+        """
+        if not day:
+            return ""
+        parts: list[str] = []
+        hi, lo, pop = day.get("max"), day.get("min"), day.get("pop")
+        extra = {**f, "day": day_label, "max": hi, "min": lo, "pop": pop}
+        if hi is not None and lo is not None:
+            said = self.pool.pick("weather_day_range", tier, **extra)
+            if said:
+                parts.append(said)
+        if pop is not None:
+            said = self.pool.pick("weather_day_pop", tier, **extra)
+            if said:
+                parts.append(said)
+            if pop >= UMBRELLA_POP:
+                said = self.pool.pick("weather_umbrella", tier, **extra)
+                if said:
+                    parts.append(said)
+        return "".join(parts)
+
+    def _tomorrow_reply(self, now, tier: str, f: dict) -> str | None:
+        """明日の天気・最高最低・降水確率。日ごとのデータが無ければ None。"""
+        day = self._day_summary(now, 1)
+        if not day:
+            return None
+        head = ""
+        if day.get("text"):
+            head = self.pool.pick("weather_tomorrow", tier,
+                                  **{**f, "weather": day["text"]}) or ""
+        out = head + self._day_outlook(day, "明日", tier, f)
+        return out or None
+
+    def _weather_reply(self, forecast: bool, tier: str, f: dict,
+                       now=None, tomorrow: bool = False) -> str | None:
+        """天気の返事。いまの天気（またはこのあと）に、1日の見通しを足す。"""
+        if self.weather_provider is not None and tomorrow:
+            said = self._tomorrow_reply(now, tier, f)
+            if said:
+                return said
+        head = self._weather_head(forecast, tier, f)
+        if head is None or self.weather_provider is None:
+            return head
+        try:
+            available = bool(self.weather_provider.current()
+                             or self.weather_provider.forecast())
+        except Exception:
+            available = False
+        if not available:
+            return head          # 「分からない」の返事に見通しは足さない
+        return head + self._day_outlook(self._day_summary(now, 0), "今日",
+                                        tier, f)
+
+    def _weather_head(self, forecast: bool, tier: str, f: dict) -> str | None:
+        """いまの天気（forecast なら、このあとの天気）の一言。"""
         if self.weather_provider is None:
             return self.pool.pick("weather_unavailable", tier, **f) \
                 or "いまは分からない。"
@@ -264,7 +338,7 @@ class DialogueEngine:
             if needle in text:
                 said = self.pool.pick(key, tier, **extra)
                 if said:
-                    return said
+                    return self._with_temp(said, temp, tier, extra)
                 break
 
         # 気温が取れないときは {temp} を使わない言い回しに逃がす
@@ -273,7 +347,18 @@ class DialogueEngine:
             if said:
                 return said
 
-        return self.pool.pick("weather_now", tier, **extra)
+        said = self.pool.pick("weather_now", tier, **extra)
+        return self._with_temp(said, temp, tier, extra) if said else said
+
+    def _with_temp(self, said: str, temp, tier: str, extra: dict) -> str:
+        """気温が取れているのに言い回しに入っていなければ、いまの気温を足す。
+
+        天気別の言い回し（「晴れてる。」など）は気温を持たないため。
+        """
+        if temp == "" or "度" in said:
+            return said
+        add = self.pool.pick("weather_temp_now", tier, **extra)
+        return said + (add or "")
 
     # ------------------------------------------------------------ 装飾
 

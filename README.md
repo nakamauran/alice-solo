@@ -37,7 +37,8 @@ python run.py
 
 ## データの保存場所
 
-すべての状態は `%APPDATA%\Alice\` 以下に保存されます（Linux では `~/.local/share/Alice/`）。
+すべての状態は `%APPDATA%\AliceSolo\` 以下に保存されます（Linux では `~/.local/share/AliceSolo/`）。
+v1.0.1 までは `%APPDATA%\Alice\` でした。新しい場所が無いときは、初回起動時に Solo 版のデータだけを写して引き継ぎます（元のフォルダはそのまま残ります）。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -101,7 +102,7 @@ assets/characters/koyuki/
     └── *.png           立ち絵
 ```
 
-`%APPDATA%\Alice\characters\<パック名>\` に置いたものが優先されます。
+`%APPDATA%\AliceSolo\characters\<パック名>\` に置いたものが優先されます。
 同梱の `assets/` を書き換える必要はありません。
 
 ### 人格の3層

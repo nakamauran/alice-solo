@@ -80,11 +80,13 @@ class _Gauge(QtWidgets.QWidget):
             self.value.setText("--%")
             self.value.setStyleSheet("")
             return
+        t = theme or load_theme()
+        warn = t.get("warn", "#b4453c")
         self.bar.setValue(int(percent))
         self.value.setText(f"{percent:.0f}%")
-        self.value.setStyleSheet("" if healthy else f"color: {_warn_color()};")
-        accent = (theme or load_theme()).get("accent_border", "#f1b7a8")
-        color = accent if healthy else _warn_color()
+        self.value.setStyleSheet("" if healthy else f"color: {warn};")
+        accent = t.get("accent_border", "#f1b7a8")
+        color = accent if healthy else warn
         self.bar.setStyleSheet(
             f"QProgressBar {{ background: rgba(0,0,0,24); border-radius: 5px; }}"
             f"QProgressBar::chunk {{ background: {color}; border-radius: 5px; }}"
@@ -92,6 +94,9 @@ class _Gauge(QtWidgets.QWidget):
 
 
 class HUDWindow(QtWidgets.QWidget):
+    # 利用者が HUD 自体を閉じたとき（Alt+F4 など）。設定のチェックを合わせるため。
+    closed_by_user = QtCore.Signal()
+
     def __init__(self, pc_monitor, media_watcher,
                  affinity=None, mood=None, likes=None):
         super().__init__(None)
@@ -178,6 +183,31 @@ class HUDWindow(QtWidgets.QWidget):
         self.setMinimumSize(self._base_size * _SCALE_MIN)
         self._restore_position()
 
+        # 出している間だけ、短い間隔で測り直して描き直す。
+        # main 側の METRICS_INTERVAL_MS（5分）は話題づくり用で、HUD の
+        # 表示に使うと CPU が5分止まったままに見える。
+        self._live_timer = QtCore.QTimer(self)
+        self._live_timer.setInterval(self._refresh_interval())
+        self._live_timer.timeout.connect(self._live_tick)
+
+    @staticmethod
+    def _refresh_interval() -> int:
+        try:
+            ms = int(C.app_value("hud.refresh_ms", C.HUD_REFRESH_MS))
+        except (TypeError, ValueError):
+            ms = C.HUD_REFRESH_MS
+        return max(500, ms)
+
+    def _live_tick(self) -> None:
+        """表示中の定期更新。PC は測り直す（psutil は即返る）。"""
+        measure = getattr(self.pc, "measure", None)
+        if callable(measure):
+            try:
+                measure()
+            except Exception:
+                pass
+        self.refresh()
+
     # ------------------------------------------------------------ 表示
 
     def _apply_frame_style(self) -> None:
@@ -219,13 +249,20 @@ class HUDWindow(QtWidgets.QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         apply_dwm_fixes(int(self.winId()))
+        # 隠している間に動いた値を、出した瞬間に反映する
+        self._live_tick()
+        self._live_timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._live_timer.stop()
+        super().hideEvent(event)
 
     def _refresh_self(self) -> None:
         """好感度・気分・好きなものを書き換える。読み取りのみ。"""
         if self.affinity is not None:
             value = float(self.affinity.value)
             tier = self.affinity.tier
-            self.affinity_gauge.update_value(value, True)
+            self.affinity_gauge.update_value(value, True, theme=self._theme)
             nxt = TIER_NEXT.get(tier)
             if nxt:
                 rest = max(0.0, nxt[1] - value)
@@ -236,7 +273,7 @@ class HUDWindow(QtWidgets.QWidget):
             self.affinity_gauge.name.setToolTip(
                 f"いまは「{TIER_LABELS.get(tier, tier)}」"
             )
-            self.affinity_gauge.set_color(self._tier_color(tier))
+            self.affinity_gauge.set_color(self._tier_color(tier, self._theme))
 
         if self.mood is not None:
             self.mood_label.setText(
@@ -260,14 +297,15 @@ class HUDWindow(QtWidgets.QWidget):
         return f"#{m(ar, br):02x}{m(ag, bg):02x}{m(ab, bb):02x}"
 
     @classmethod
-    def _tier_color(cls, tier: str) -> str:
+    def _tier_color(cls, tier: str, theme: dict | None = None) -> str:
         """層が進むほど濃くなる。
 
         accent_border / highlight をそのまま当てると、テーマによっては
         バーの地と同じ色になって見えなくなる（こゆきの guard が顕著）。
         accent を surface 側へ薄めて作ることで、どのテーマでも段差が出る。
         """
-        t = load_theme()
+        # 2秒ごとに呼ばれるので、渡されたキャッシュを使ってディスクを読まない
+        t = theme or load_theme()
         accent = t.get("accent", "#f1b7a8")
         surface = t.get("surface", t.get("background", "#ffffff"))
         return {
@@ -481,3 +519,4 @@ class HUDWindow(QtWidgets.QWidget):
     def closeEvent(self, event) -> None:
         event.ignore()
         self.hide()
+        self.closed_by_user.emit()

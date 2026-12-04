@@ -153,6 +153,7 @@ class AliceSolo:
         self.settings.mailbox_mode_changed.connect(
             lambda _m: self._refresh_mailbox_icon())
         self.settings.theme_changed.connect(lambda _t: self.hud.refresh_theme())
+        self.hud.closed_by_user.connect(lambda: self.toggle_hud(False))
 
         self.diary = DiaryWindow(self.db)
         self.notes = NotesWindow(self.db)
@@ -213,6 +214,8 @@ class AliceSolo:
         self._refresh_mailbox_icon()
         if self.cfg.get("hud_visible", True):
             self.hud.show()
+        # 起動時の表示状態に設定のチェックを合わせる（保存値と実際がずれないように）
+        self._sync_hud_check(self.hud.isVisible())
 
         # 起動直後の取得。UIを出してから走らせる
         QTimer.singleShot(200, self.refresh_weather)
@@ -291,6 +294,7 @@ class AliceSolo:
         self.chat.focus_input()
 
     def open_settings(self, focus_weather: bool = False) -> None:
+        self._sync_hud_check(self.hud.isVisible())
         self.settings.show()
         self.settings.raise_()
         self.settings.activateWindow()
@@ -330,11 +334,14 @@ class AliceSolo:
 
         if bool(self.cfg.get("hud_visible", True)) != on:
             self.cfg.set("hud_visible", on)
-        # 設定ウィンドウのチェックと食い違わないようにする
+        self._sync_hud_check(on)
+
+    def _sync_hud_check(self, on: bool) -> None:
+        """設定ウィンドウの「HUD を表示する」を実際の状態に合わせる。"""
         box = getattr(self.settings, "hud_check", None)
-        if box is not None and box.isChecked() != on:
+        if box is not None and box.isChecked() != bool(on):
             box.blockSignals(True)
-            box.setChecked(on)
+            box.setChecked(bool(on))
             box.blockSignals(False)
 
     # 旧名。設定ウィンドウのシグナルから呼ばれる
@@ -447,6 +454,13 @@ class AliceSolo:
         )
         self.talk_reset.start(C.utterance_display_ms(result["reply"]))
         self.state.save()
+        # 好感度は会話で動くので、次の定期更新を待たずに描き直す
+        self._refresh_hud()
+
+    def _refresh_hud(self) -> None:
+        hud = getattr(self, "hud", None)
+        if hud is not None and hud.isVisible():
+            hud.refresh()
 
     def _stop_talking(self) -> None:
         self.vpet.set_category(self.vpet.category, talking=False)
@@ -474,6 +488,7 @@ class AliceSolo:
         if text:
             self.vpet.say(text)
         self._mark_tier_up_day()
+        self._refresh_hud()
 
     # ------------------------------------------------------------ 自我
 
@@ -508,6 +523,7 @@ class AliceSolo:
         if remark:
             self.dialogue.push_remark(remark)
 
+        self._refresh_hud()      # 気分・好きなものが変わったら HUD にも出す
         self.debug.log(
             "self",
             f"mood={self.mood.label} bias={self.mood.talk_bias():+.2f} "
@@ -643,9 +659,15 @@ _single_instance_lock: QLockFile | None = None
 
 def main() -> int:
     global _single_instance_lock
+    # v1.0.1 までは %APPDATA%/Alice をサーバ連携版と共用していた。
+    # 新しい保存先が無ければ、ここで1度だけ Solo 版のぶんを写す。
+    migrated = C.migrate_legacy_data()
     C.ensure_dirs()
     logging_setup.setup()
     logging_setup.purge_old()
+    if migrated:
+        logging_setup.get_logger().info(
+            "旧保存先 %s から %s へ引き継ぎました。", C.legacy_data_dir(), C.DATA_DIR)
     app = QApplication(sys.argv)
     app.setApplicationName("Alice Solo")
     app.setQuitOnLastWindowClosed(False)   # 主窓は Tool なので明示的に終了する
@@ -656,7 +678,8 @@ def main() -> int:
         app.setWindowIcon(QIcon(str(icon_path)))
 
     # 単一インスタンス化。ロックはアプリの生存期間中保持する。
-    # Windows では %APPDATA%/Alice/alice.lock、Linux では DATA_DIR/alice.lock。
+    # Windows では %APPDATA%/AliceSolo/alice.lock、Linux では DATA_DIR/alice.lock。
+    # 保存先を分けたので、サーバ連携版の Alice とはロックも衝突しない。
     lock = QLockFile(str(C.DATA_DIR / "alice.lock"))
     # PySide6 の tryLock は C++ と違って引数に既定値が無い。省くと TypeError。
     # 0 は「待たずに即判定」。

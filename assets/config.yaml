@@ -1,8 +1,9 @@
 # Alice Solo 同梱既定値。実行時に書き換えないこと。
-# ユーザ設定は %APPDATA%/Alice/user_config.json に保存して上書きする。
+# ユーザ設定は %APPDATA%/AliceSolo/user_config.json に保存して上書きする。
+# （v1.0.1 までは %APPDATA%/Alice。サーバ連携版と衝突するため分けた）
 
 app:
-  data_dir_name: "Alice"
+  data_dir_name: "AliceSolo"   # 参照用。実際の値は config.py の DATA_DIR_NAME
   day_start_hour: 5
 
 character:
@@ -35,6 +36,9 @@ monitor:
 
 media:
   enabled: true
+
+hud:
+  refresh_ms: 2000   # HUD を出している間の描き直し間隔
 
 inbox:
   retention_days: 30

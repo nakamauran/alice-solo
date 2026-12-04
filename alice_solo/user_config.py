@@ -1,4 +1,4 @@
-"""ユーザ設定（%APPDATA%/Alice/user_config.json）の読み書き。
+"""ユーザ設定（%APPDATA%/AliceSolo/user_config.json）の読み書き。
 
 同梱の assets/config.yaml は既定値であり実行時に書き換えない。
 利用者が変えてよい値だけをこのファイルに持つ。設定画面は
