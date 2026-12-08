@@ -3,7 +3,9 @@
 2つの顔を持つ。
   MailboxIcon  … デスクトップに常駐する小さな郵便受けの絵。未読があると
                  封筒が出ている絵に変わる。クリックで一覧を開く
-  MailboxWindow … 投函の一覧。クリックで既読にする
+  MailboxWindow … 投函の一覧。クリックで既読にする。新聞の投函は
+                 「新聞を開く」かダブルクリックで、その日の新聞を既定の
+                 ブラウザで開く
 
 アイコンの素材はキャラクターに依存しないので assets/ui/ に置くが、
 パック内の sprites/ に同名ファイルがあればそちらを優先する。
@@ -21,6 +23,16 @@ from .screen_layout import clamp_point
 MAILBOX_HEIGHT = 110      # 基準の高さ。設定の倍率はこれに掛かる
 EMPTY_FILE = "mailbox_empty.png"
 UNREAD_FILE = "mailbox_unread.png"
+
+
+def pack_is_pixel_art(pack_dir: Path) -> bool:
+    """パックの layout.yaml に pixel_art: true があるか。"""
+    try:
+        import yaml
+        with (pack_dir / "sprites" / "layout.yaml").open("r", encoding="utf-8") as f:
+            return bool((yaml.safe_load(f) or {}).get("pixel_art", False))
+    except Exception:
+        return False
 
 
 def resolve_icon(pack_dir: Path, filename: str) -> Path | None:
@@ -50,6 +62,8 @@ class MailboxIcon(QtWidgets.QWidget):
         self._unread = False
         self._drag_offset: QtCore.QPoint | None = None
         self._pixmaps: dict[bool, QtGui.QPixmap] = {}
+        self._mode = (QtCore.Qt.FastTransformation if pack_is_pixel_art(pack_dir)
+                      else QtCore.Qt.SmoothTransformation)
         # 素材が1枚も無ければアイコンは出さない。1x1 の透明な窓が
         # 残ると、見えないのにクリックを吸う窓になってしまう。
         self.available = any(
@@ -70,7 +84,7 @@ class MailboxIcon(QtWidgets.QWidget):
                 pm.fill(QtCore.Qt.transparent)
             else:
                 h = max(1, int(MAILBOX_HEIGHT * self._scale))
-                pm = pm.scaledToHeight(h, QtCore.Qt.SmoothTransformation)
+                pm = pm.scaledToHeight(h, self._mode)
             self._pixmaps[unread] = pm
         # 窓サイズは両 pixmap の最大サイズにする。片方だけ 1x1 の
         # フォールバックだと、そちらを選んだときに窓が 1x1 になってしまう。
@@ -152,14 +166,18 @@ class MailboxWindow(QtWidgets.QWidget):
 
     read_changed = QtCore.Signal()
 
-    def __init__(self, local_store):
+    def __init__(self, local_store, news_path=None):
         super().__init__(None)
         self.store = local_store
+        # 新聞の投函（dedupe_key は日付）からファイルを引く関数。
+        # day_key -> Path | None。無ければ新聞は開けない
+        self.news_path = news_path
         self.setWindowTitle("郵便受け")
         self.resize(420, 420)
 
         self.list = QtWidgets.QListWidget(self)
         self.list.itemSelectionChanged.connect(self._on_selected)
+        self.list.itemDoubleClicked.connect(lambda _i: self._open_news())
 
         self.body = QtWidgets.QTextEdit(self)
         self.body.setReadOnly(True)
@@ -169,8 +187,12 @@ class MailboxWindow(QtWidgets.QWidget):
         btn_all.clicked.connect(self._mark_all)
         btn_del = QtWidgets.QPushButton("削除", self)
         btn_del.clicked.connect(self._delete_selected)
+        self.btn_news = QtWidgets.QPushButton("新聞を開く", self)
+        self.btn_news.clicked.connect(self._open_news)
+        self.btn_news.setEnabled(False)
 
         row = QtWidgets.QHBoxLayout()
+        row.addWidget(self.btn_news)
         row.addWidget(btn_all)
         row.addWidget(btn_del)
 
@@ -206,6 +228,7 @@ class MailboxWindow(QtWidgets.QWidget):
         if self.list.count() == 0:
             self.list.blockSignals(False)
             self.body.setPlainText("まだ何も届いていません。")
+            self._update_news_button()
             return
         # 同じ id の項目を再選択する（notes_window.py と同じ方式）。
         # シグナルを止めたまま選ぶので _on_selected は走らない。
@@ -223,6 +246,7 @@ class MailboxWindow(QtWidgets.QWidget):
             self.list.setCurrentRow(-1)
             self.body.clear()
         self.list.blockSignals(False)
+        self._update_news_button()
 
     def _on_selected(self) -> None:
         items = self.list.selectedItems()
@@ -230,10 +254,46 @@ class MailboxWindow(QtWidgets.QWidget):
             return
         data = items[0].data(QtCore.Qt.UserRole) or {}
         self.body.setPlainText(data.get("body") or "")
+        self._update_news_button()
         if data.get("read_at") is None:
             self.store.mark_read(int(data["id"]))
             self.reload()
             self.read_changed.emit()
+
+    # ------------------------------------------------------------ 新聞
+
+    def _selected_data(self) -> dict:
+        items = self.list.selectedItems()
+        if not items:
+            return {}
+        return items[0].data(QtCore.Qt.UserRole) or {}
+
+    def selected_news_file(self) -> Path | None:
+        """選んでいる投函が新聞で、その日のファイルが残っていればそのパス。"""
+        data = self._selected_data()
+        if data.get("source") != "news" or not callable(self.news_path):
+            return None
+        try:
+            path = self.news_path(data.get("dedupe_key") or None)
+        except Exception:
+            return None
+        return Path(path) if path else None
+
+    def _update_news_button(self) -> None:
+        data = self._selected_data()
+        is_news = data.get("source") == "news"
+        path = self.selected_news_file()
+        self.btn_news.setEnabled(path is not None)
+        if is_news and path is None:
+            self.btn_news.setToolTip("この日の新聞は残っていません")
+        else:
+            self.btn_news.setToolTip("")
+
+    def _open_news(self) -> None:
+        path = self.selected_news_file()
+        if path is None:
+            return
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path)))
 
     def _mark_all(self) -> None:
         self.store.mark_all_read()

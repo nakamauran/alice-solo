@@ -1,0 +1,51 @@
+# shima-enaga スキン定義（Alice Solo 用・シマエナガ）
+#
+# 元: Gemini生成の8枚（1024x1024、市松背景つき）
+# 加工: 背景切り抜き（黒フチをバリアにしたフラッドフィル＋穴埋め）
+#       → 透過PNG化、normalを基準に全差分を同じ高さ・同じ中心に正規化
+#       リサイズは NEAREST（ドット絵のシャープさを維持）
+#       さらに8枚の和バウンディングボックス（244,272）-（831,793）で
+#       同じ位置をクロップした（余白の透明部分が窓になって
+#       クリックを吸うのを防ぐため）。半透明のふちは二値化済み。
+# キャンバス: 587 x 521（全差分で共通）
+#
+# 【重要】背丈の正規化は base（normal）の中身高さ 512 だけを基準にする。
+
+canvas: { width: 587, height: 521 }
+
+base_content_height: 512
+
+# 人の背丈（REFERENCE_CONTENT_HEIGHT = 880）にそろえると、小鳥が人と
+# 同じ大きさになってしまう。その 0.375 倍（中身 約330px）で表示する。
+# 表示倍率の設定は、この上にさらに掛かる。
+display_scale: 0.375
+
+# ドット絵なので最近傍で拡大縮小する（補間でにじませない）。
+# 郵便受け（巣箱）のアイコンにも同じ指定が効く。
+pixel_art: true
+
+base:
+  file: "normal.png"
+
+face_overlay: {}
+
+special_pose:
+  happy_strong: { file: "joy.png" }
+  happy_weak:   { file: "happy.png" }
+  sad:          { file: "sad.png" }
+  shy:          { file: "shy.png" }
+  anxious:      { file: "thinking.png" }
+  drowsy:       { file: "sleepy.png" }
+  sleepy:       { file: "sleepy.png" }
+
+  # angry: 表に出さないため素材を作らない（base にフォールバック）
+  # neutral: base そのもの
+
+talking_pose:
+  file: "speak.png"
+
+status_pose:
+  thinking: { file: "thinking.png" }
+
+# 郵便受けは巣箱（sprites/mailbox_empty.png・mailbox_unread.png）。
+# パック内にあるとこちらが assets/ui/ より優先される。

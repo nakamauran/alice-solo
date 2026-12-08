@@ -61,6 +61,26 @@ def resolve_pack_dir(pack_name: str) -> Path:
     return C.BUNDLED_CHARACTERS_DIR / pack_name
 
 
+def news_due(now: datetime) -> bool:
+    """新聞を配る時刻か。配達時刻は config.yaml の news.hour が正。"""
+    try:
+        hour = int(C.app_value("news.hour", C.NEWS_HOUR))
+    except (TypeError, ValueError):
+        hour = C.NEWS_HOUR
+    return now.hour >= max(hour, C.DAY_START_HOUR)
+
+
+def news_body(heads: list[str]) -> str:
+    """郵便受けの本文。見出しを並べ、全部読む方法を添える。"""
+    lines = []
+    if heads:
+        lines.append("今日の見出し")
+        lines += [f"・{h}" for h in heads]
+        lines.append("")
+    lines.append("「新聞を開く」かダブルクリックで、全部の記事を読めます。")
+    return "\n".join(lines)
+
+
 def load_character(pack_dir: Path, cfg: UserConfig) -> dict:
     """character.yaml を読み、user_config.json の上書きを当てる。"""
     data: dict = {}
@@ -142,7 +162,7 @@ class AliceSolo:
 
         self.hud = HUDWindow(self.pc, self.media, affinity=self.affinity,
                              mood=self.mood, likes=self.likes)
-        self.mailbox = MailboxWindow(self.db)
+        self.mailbox = MailboxWindow(self.db, news_path=self.news.path_for)
         self.mailbox_icon = MailboxIcon(
             pack_dir, self.cfg.mailbox_scale
         )
@@ -164,6 +184,8 @@ class AliceSolo:
         self.vpet.on_toggle_hud = self.toggle_hud
         self.vpet.hud_is_visible = lambda: self.hud.isVisible()
         self.vpet.on_open_mailbox = self.open_mailbox
+        self.vpet.on_open_news = self.open_news
+        self.vpet.news_is_available = lambda: self.news.path_for() is not None
         self.vpet.on_open_diary = lambda: self._show(self.diary)
         self.vpet.on_open_notes = lambda: self._show(self.notes)
         self.vpet.on_open_timer = lambda: self._show(self.timer)
@@ -355,6 +377,14 @@ class AliceSolo:
         self.mailbox.reload()
         self._show(self.mailbox)
         self._refresh_mailbox_icon()
+
+    def open_news(self, day_key: str | None = None) -> bool:
+        """その日（既定は今日）の新聞を既定のブラウザで開く。無ければ False。"""
+        path = self.news.path_for(day_key)
+        if path is None:
+            return False
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        return True
 
     def _refresh_mailbox_icon(self) -> None:
         """未読の有無をアイコンに反映する。表示モードもここで見る（§8）。"""
@@ -561,9 +591,11 @@ class AliceSolo:
             return
         self.db.put_inbox(
             "news", store.today_key(), "新聞が届きました",
-            "右クリックメニューの郵便受けから開けます。",
+            news_body(self.news.last_headlines),
         )
         self._refresh_mailbox_icon()
+        if self.mailbox.isVisible():
+            self.mailbox.reload()
 
     def refresh_metrics(self) -> None:
         self.pc.measure()
@@ -591,13 +623,15 @@ class AliceSolo:
         self._day_key = today
         self._clear_tier_up_mark_if_needed()
         self.db.purge_inbox()
+        self.news.purge()
         self._refresh_self_engine()
         if self.affinity.on_day_rollover():
             self._say_tier_up()
 
     def _news_check(self) -> None:
-        """朝9時を過ぎていて今日ぶんが無ければ作る。"""
-        if datetime.now().hour >= C.NEWS_HOUR:
+        """配達時刻（config.yaml の news.hour、既定9時）を過ぎていて、
+        今日ぶんが無ければ作る。深夜0〜5時は前日扱いなので配らない。"""
+        if news_due(datetime.now()):
             self.refresh_news()
 
     def on_idle_check(self) -> None:

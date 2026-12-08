@@ -1,0 +1,39 @@
+# shima-enaga — Alice Solo キャラクターパック（シマエナガ）
+#
+# 北海道の小さな白い鳥。人格は koyuki と同じく好感度帯で3層に分ける。
+#   guard   … 野生のまま。少し離れた枝から様子を見ている
+#   accept  … 人に慣れてきた。ふくふく、のんびり
+#   empathy … すっかりなついた甘えん坊
+#
+# display_name と first_person は利用者が user_config.json で上書きできる。
+# （設定画面の「表示名」「一人称」が空欄のときに、この値が使われる）
+
+pack_name: "shima-enaga"
+display_name: "シマエナガ"
+first_person: "わたし"
+
+talk_rate_override: null
+
+# 生まれつきの好き嫌い。-1.0 〜 1.0。
+# 寒さに強く、冬と雪がいちばん好き。暑い夏と嵐は苦手。
+likes_base:
+  weather.snow:    0.8
+  weather.cloudy:  0.3
+  weather.sunny:   0.2
+  weather.rain:   -0.1
+  weather.storm:  -0.5
+  season.winter:   0.8
+  season.autumn:   0.3
+  season.spring:   0.2
+  season.summer:  -0.5
+  event.newyear:   0.1
+  event.hanami:    0.2
+  event.tanabata:  0.0
+  event.christmas: 0.3
+
+grumble_allowed: ["zatsudan", "home", "sasoi"]
+grumble_never: ["taichou", "komarigoto", "aisatsu"]
+
+lines:
+  tier_up_accept: "……なんか、慣れた。近くの枝に来ただけ。"
+  tier_up_empathy: "……あのね。{me}、あなたのそばがいちばん好き。"

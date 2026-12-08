@@ -52,7 +52,6 @@ class ChatWindow(QWidget):
         self.history.setReadOnly(True)
 
         self.input = _Input(self)
-        self.input.setPlaceholderText("おはよう、って話しかけてみて")
         self.input.submitted.connect(self._send)
         line_h = self.input.fontMetrics().lineSpacing()
         self.input.setFixedHeight(line_h * 2 + 16)

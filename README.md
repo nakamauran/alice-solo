@@ -34,6 +34,9 @@ python run.py
 - チャットに話しかけると、キーワードとその日の気分・好感度に応じて返事します。
 - 自分から話しかけることもあります（時間帯の挨拶、天気の変化、久しぶりの挨拶、その日の気分、手元の話題など）。
 - 設定画面で表示名・一人称・表示倍率・天気の地点・配色を変えられます。
+- 毎朝9時を過ぎると新聞が郵便受けに届きます。見出しは Yahoo!ニュース トピックスの RSS から取り、
+  記事はリンク先（Yahoo!ニュース）で読みます。郵便受けで新聞を選んで「新聞を開く」、
+  または右クリックメニューの「今日の新聞」で開けます。配信元と時刻は `assets/config.yaml` の `news` で変えられます。
 
 ## データの保存場所
 
@@ -48,7 +51,8 @@ v1.0.1 までは `%APPDATA%\Alice\` でした。新しい場所が無いとき�
 | `window_pos.json` | 各窓の位置 |
 | `local_store.db` | 郵便受け（新聞など） |
 | `self/` | 好き嫌い・気分・天気の控え・好感度 |
-| `news/today_news.html` | その日の新聞 |
+| `news/news_YYYY-MM-DD.html` | 日付ごとの新聞（郵便受けの保持期間と同じ30日で消える） |
+| `news/today_news.html` | 最新の新聞（上と同じ中身） |
 
 同梱の `assets/` は読み取り専用です。実行時に書き換えません。
 
@@ -86,7 +90,8 @@ ISCC alice-solo.iss
 3. `ISCC`（Inno Setup）が `installer_output\` にインストーラを作ります。
 
 アイコンを作り直したいときは `python tools\make_icon.py --preview` を実行してください。
-`assets\characters\koyuki\sprites\normal.png` から `assets\ui\app_icon.ico` を生成します。
+`assets\characters\shima-enaga\sprites\mailbox_empty.png`（巣箱）から `assets\ui\app_icon.ico` を生成します。
+このアイコンはインストーラ・exe とタスクバー・窓のタイトルバーで共通です。
 
 ## キャラクターパック
 

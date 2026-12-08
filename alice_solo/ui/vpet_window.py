@@ -148,6 +148,8 @@ class VPetWindow(QWidget):
         self.on_toggle_hud = None   # bool を受け取る
         self.hud_is_visible = None  # bool を返す
         self.on_open_mailbox = None
+        self.on_open_news = None
+        self.news_is_available = None     # 今日の新聞が届いているか
         self.on_open_diary = None
         self.on_open_notes = None
         self.on_open_timer = None
@@ -284,6 +286,20 @@ class VPetWindow(QWidget):
         else:
             act_hud.setEnabled(False)
         menu.addAction(act_hud)
+
+        act_news = QAction("今日の新聞", self)
+        available = False
+        if callable(self.news_is_available):
+            try:
+                available = bool(self.news_is_available())
+            except Exception:
+                available = False
+        if callable(self.on_open_news) and available:
+            act_news.triggered.connect(lambda: self.on_open_news())
+        else:
+            act_news.setEnabled(False)
+            act_news.setToolTip("まだ届いていません")
+        menu.addAction(act_news)
 
         entries = (
             ("郵便受け", "on_open_mailbox"),

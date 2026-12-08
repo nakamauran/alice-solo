@@ -37,7 +37,6 @@ class DiaryWindow(QtWidgets.QWidget):
         head.addWidget(btn_today)
 
         self.editor = QtWidgets.QPlainTextEdit(self)
-        self.editor.setPlaceholderText("今日はどんな日でしたか。")
         self.editor.textChanged.connect(self._on_changed)
 
         self.history = QtWidgets.QComboBox(self)

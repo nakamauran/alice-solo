@@ -21,11 +21,17 @@ weather:
 
 news:
   hour: 9
-  max_items: 10
+  max_items: 12        # 欄ごとに max_items / 欄の数 本（4欄なら3本ずつ）
   timeout_sec: 5
+  # 見出しとリンクだけを使う。記事本文は取りに行かない。
+  # NHK は 2025年10月の NHK ONE 移行で記事の閲覧に受信契約の登録が
+  # 必要になり、リンクから続きが読めなくなったため Yahoo!ニュースに替えた。
   feeds:
-    - { label: "NHK 主要", url: "https://www.nhk.or.jp/rss/news/cat0.xml" }
-    - { label: "NHK 科学", url: "https://www.nhk.or.jp/rss/news/cat3.xml" }
+    - { label: "主要", url: "https://news.yahoo.co.jp/rss/topics/top-picks.xml" }
+    - { label: "国内", url: "https://news.yahoo.co.jp/rss/topics/domestic.xml" }
+    - { label: "国際", url: "https://news.yahoo.co.jp/rss/topics/world.xml" }
+    - { label: "IT",   url: "https://news.yahoo.co.jp/rss/topics/it.xml" }
+  credit: "Yahoo!ニュース"   # 新聞の末尾に出す配信元
 
 monitor:
   interval_ms: 300000

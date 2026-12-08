@@ -37,11 +37,9 @@ class NotesWindow(QtWidgets.QWidget):
         side.addLayout(side_buttons)
 
         self.title = QtWidgets.QLineEdit(self)
-        self.title.setPlaceholderText("タイトル")
         self.title.textChanged.connect(self._on_changed)
 
         self.body = QtWidgets.QPlainTextEdit(self)
-        self.body.setPlaceholderText("内容")
         self.body.textChanged.connect(self._on_changed)
 
         self.status = QtWidgets.QLabel("", self)

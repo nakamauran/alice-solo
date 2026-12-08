@@ -36,6 +36,17 @@ class SpriteCompositor:
         self.base_content_height: float = float(
             self.layout.get("base_content_height") or 0.0
         )
+        # パックごとの見た目の大きさ。人の背丈（REFERENCE_CONTENT_HEIGHT）に
+        # そろえると、小鳥のようなキャラが人と同じ大きさになってしまうため、
+        # その比を layout.yaml で持てるようにする。既定 1.0。
+        try:
+            self.display_scale: float = float(self.layout.get("display_scale") or 1.0)
+        except (TypeError, ValueError):
+            self.display_scale = 1.0
+        if not (0.05 <= self.display_scale <= 5.0):
+            self.display_scale = 1.0
+        # ドット絵は補間するとにじむので最近傍で拡大縮小する
+        self.pixel_art: bool = bool(self.layout.get("pixel_art", False))
         self._cache: OrderedDict[tuple[str, int], QPixmap] = OrderedDict()
         self._scale_ratio: float | None = None
 
@@ -82,7 +93,7 @@ class SpriteCompositor:
             h = self._measure_content_height(self.base_file) or C.REFERENCE_CONTENT_HEIGHT
             self.base_content_height = h
 
-        self._scale_ratio = C.REFERENCE_CONTENT_HEIGHT / h
+        self._scale_ratio = C.REFERENCE_CONTENT_HEIGHT / h * self.display_scale
         return self._scale_ratio
 
     def _measure_content_height(self, filename: str) -> float:
@@ -138,7 +149,8 @@ class SpriteCompositor:
         else:
             w = max(1, int(pm.width() * total))
             h = max(1, int(pm.height() * total))
-            pm = pm.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            mode = Qt.FastTransformation if self.pixel_art else Qt.SmoothTransformation
+            pm = pm.scaled(w, h, Qt.KeepAspectRatio, mode)
 
         self._cache[key] = pm
         while len(self._cache) > C.SPRITE_CACHE_SIZE:

@@ -1,49 +1,48 @@
 #!/usr/bin/env python3
-"""立ち絵からアプリのアイコン（.ico）を作る。
+"""アプリのアイコン（.ico / .png）を作る。
 
-ドット絵なので、縮小は NEAREST ではなく「整数倍で間引いてから
-LANCZOS で詰める」二段にする。いきなり小さくすると線が消え、
-NEAREST だけだと小サイズで形が崩れるため。
+元はシマエナガパックの巣箱（郵便受けの空の絵）。キャラクターに
+依存しない絵なので、どのパックを使っていても違和感がない。
+このアイコンは次の3か所で使われる。
+  - インストーラ（alice-solo.iss の SetupIconFile）
+  - exe とタスクバー（alice-solo.spec の icon）
+  - 窓のタイトルバー（main.py の app.setWindowIcon）
+
+ドット絵なので、縮小は「整数倍で間引いてから LANCZOS で詰める」二段にする。
+いきなり小さくすると線が消え、NEAREST だけだと小サイズで形が崩れるため。
 
 使い方:
-    python3 tools/make_icon.py [--preview]
+    python tools/make_icon.py [--preview]
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "assets" / "characters" / "koyuki" / "sprites" / "normal.png"
+SRC = ROOT / "assets" / "characters" / "shima-enaga" / "sprites" / "mailbox_empty.png"
 OUT_ICO = ROOT / "assets" / "ui" / "app_icon.ico"
 OUT_PNG = ROOT / "assets" / "ui" / "app_icon.png"
 
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
-# 顔を切り出す範囲。立ち絵の上部を正方形で取る。
-HEAD_TOP_RATIO = 0.055      # 髪の先が切れない位置から
-HEAD_SIZE_RATIO = 0.78      # 画像の幅に対する一辺
+# 正方形にしたときの上下左右の余白（一辺に対する割合）
+PAD_RATIO = 0.04
 
 
-def head_box(im: Image.Image) -> tuple[int, int, int, int]:
-    """顔まわりの正方形を返す。中身の横中心にそろえる。"""
-    a = np.asarray(im.convert("RGBA"))
-    opaque = a[:, :, 3] > 0
-    ys, xs = np.nonzero(opaque)
-    if len(xs) == 0:
-        side = min(im.size)
-        return 0, 0, side, side
-
-    cx = int((xs.min() + xs.max()) / 2)
-    top = int(im.height * HEAD_TOP_RATIO)
-    side = int(im.width * HEAD_SIZE_RATIO)
-    side = min(side, im.height - top)
-
-    left = max(0, min(cx - side // 2, im.width - side))
-    return left, top, left + side, top + side
+def to_square(im: Image.Image) -> Image.Image:
+    """中身を切り出し、透明の余白で正方形にして中央に置く。"""
+    box = im.getchannel("A").getbbox()
+    if box is None:
+        side = max(im.size)
+        return Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    body = im.crop(box)
+    side = int(max(body.size) * (1 + PAD_RATIO * 2))
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(body, ((side - body.width) // 2, (side - body.height) // 2))
+    return out
 
 
 def downscale(im: Image.Image, size: int) -> Image.Image:
@@ -60,16 +59,15 @@ def main() -> int:
         print(f"元の画像がありません: {SRC}", file=sys.stderr)
         return 1
 
-    im = Image.open(SRC).convert("RGBA")
-    box = head_box(im)
-    head = im.crop(box)
-    print(f"切り出し: {box} -> {head.size}")
+    square = to_square(Image.open(SRC).convert("RGBA"))
+    print(f"元の画像: {SRC.name} -> {square.size}")
 
     OUT_ICO.parent.mkdir(parents=True, exist_ok=True)
-    frames = [downscale(head, s) for s in SIZES]
+    frames = [downscale(square, s) for s in SIZES]
     frames[-1].save(OUT_PNG)
-    frames[-1].save(OUT_ICO, format="ICO",
-                    sizes=[(s, s) for s in SIZES])
+    # Pillow は最大サイズの画像から各サイズを作るので、256 を渡して sizes で指定する
+    frames[-1].save(OUT_ICO, format="ICO", sizes=[(s, s) for s in SIZES],
+                    append_images=frames[:-1])
     print(f"書き出し: {OUT_ICO} ({OUT_ICO.stat().st_size // 1024}KB)")
     print(f"          {OUT_PNG}")
 
@@ -81,8 +79,10 @@ def main() -> int:
         for s, f in zip(SIZES, frames):
             sheet.alpha_composite(f, (x, pad + (256 - s) // 2))
             x += s + pad
-        sheet.convert("RGB").save(ROOT / "docs" / "icon_preview.png")
-        print(f"見本: {ROOT / 'docs' / 'icon_preview.png'}")
+        out = ROOT / "docs" / "icon_preview.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        sheet.convert("RGB").save(out)
+        print(f"見本: {out}")
     return 0
 
 
