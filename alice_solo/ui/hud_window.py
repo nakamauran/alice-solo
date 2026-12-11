@@ -164,8 +164,9 @@ class HUDWindow(QtWidgets.QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.frame)
 
-        # SMTC が使えない環境では Now Playing の欄ごと隠す
-        if not getattr(self.media, "available", False):
+        # SMTC が使えない環境（winrt 未導入・無効・Windows 以外）では欄ごと隠す
+        if not getattr(self.media, "available", False) \
+                and not getattr(self.media, "backend", None):
             self._hide_now_playing()
 
         self._drag_offset: QtCore.QPoint | None = None
@@ -243,6 +244,11 @@ class HUDWindow(QtWidgets.QWidget):
         if getattr(self.media, "available", False):
             text = self.media.display_text()
             self.np_text.setText(text or "—")
+            self.np_text.setToolTip("")
+        elif getattr(self.media, "backend", None):
+            # 入ってはいるが取れなくなった。黙って消すと原因が分からないので残す
+            self.np_text.setText("取得できません")
+            self.np_text.setToolTip(getattr(self.media, "last_error", "") or "")
         elif self.np_title.isVisible():
             self._hide_now_playing()
 

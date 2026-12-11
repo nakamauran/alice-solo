@@ -3,3 +3,10 @@ PySide6>=6.6
 PyYAML>=6.0
 psutil>=5.9
 requests>=2.31
+# 再生中の曲（HUD の Now Playing）。Windows SMTC のバインディング。
+# ビルド済みホイールが配られているので Visual Studio は要らない。
+# Windows 以外では入らない（入らなくても本体は動く）。
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Media.Control; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"

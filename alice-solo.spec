@@ -41,18 +41,40 @@ EXCLUDES = [
     "numpy", "PIL", "matplotlib", "pandas",
 ]
 
+# ---------------------------------------------------------------- SMTC
+# winrt は名前空間パッケージで、拡張モジュール（.pyd）と DLL が散らばっている。
+# hiddenimports に1つ書くだけだと取りこぼし、配布物で Now Playing が出ない。
+# 入っているものを丸ごと拾う。入っていなければ警告だけ出して続ける。
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
+
+
+def _collect_optional(pkg):
+    try:
+        mods = collect_submodules(pkg)
+        libs = collect_dynamic_libs(pkg)
+    except Exception:
+        return [], []
+    return mods, libs
+
+
+SMTC_MODULES, SMTC_BINARIES = _collect_optional("winrt")
+if not any(m.startswith("winrt.windows.media.control") for m in SMTC_MODULES):
+    print("[alice-solo.spec] 警告: winrt-Windows.Media.Control が見つからない。"
+          "Now Playing なしでビルドする（pip install -r requirements.txt）")
+
 a = Analysis(
     ["run.py"],
     pathex=[str(spec_dir)],
-    binaries=[],
+    binaries=SMTC_BINARIES,
     # assets は丸ごと同梱する。キャラクターパックと config.yaml が要る。
     datas=[
         (str(spec_dir / "assets"), "assets"),
     ],
-    hiddenimports=[
-        # SMTC は任意依存。入っていれば拾う（無くても動く）
-        "winsdk.windows.media.control",
+    hiddenimports=SMTC_MODULES + [
+        # media_watcher は importlib で読むので、名前を明示しておく
         "winrt.windows.media.control",
+        "winrt.windows.foundation",
+        "winrt.windows.foundation.collections",
     ],
     hookspath=[],
     hooksconfig={},

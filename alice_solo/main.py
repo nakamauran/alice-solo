@@ -220,7 +220,17 @@ class AliceSolo:
         self.media_timer = QTimer()
         self.media_timer.timeout.connect(self.refresh_media)
         if self.media.available:
-            self.media_timer.start(C.MEDIA_INTERVAL_MS)
+            try:
+                media_ms = int(C.app_value("media.interval_ms",
+                                           C.MEDIA_INTERVAL_MS))
+            except (TypeError, ValueError):
+                media_ms = C.MEDIA_INTERVAL_MS
+            self.media_timer.start(max(2000, media_ms))
+            # 最初の1回は待たずに取る（10秒間「—」のままにしない）
+            QTimer.singleShot(1500, self.refresh_media)
+        else:
+            logging_setup.get_logger().info(
+                "Now Playing は無効: %s", self.media.last_error)
 
         self.news_timer = QTimer()
         self.news_timer.timeout.connect(self._news_check)

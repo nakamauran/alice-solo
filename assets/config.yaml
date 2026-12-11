@@ -42,6 +42,7 @@ monitor:
 
 media:
   enabled: true
+  interval_ms: 5000   # 再生中の曲を取り直す間隔（2000 未満は 2000 扱い）
 
 hud:
   refresh_ms: 2000   # HUD を出している間の描き直し間隔

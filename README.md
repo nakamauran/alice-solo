@@ -23,10 +23,10 @@ python run.py
 ```
 
 - Python 3.10 以上、Windows 10/11 を想定しています。
-- 必須の依存は `requirements.txt` の4つだけです。
-- 再生中の曲（Now Playing）を出したい場合のみ、
-  `pip install -r requirements-optional.txt` を追加で実行してください。
-  入れなくても本体は動き、HUD の Now Playing 欄が消えるだけです。
+- `requirements.txt` には、再生中の曲（Now Playing）を読むための `winrt-*` も
+  入っています（Windows のときだけ入ります）。曲名が出ないときは、曲を再生した
+  状態で `python tools\check_media.py` を実行すると原因が分かります。
+- 配布物に同梱する説明書は `README.txt` です（このファイルと同じ内容のテキスト版）。
 
 ## 使い方
 

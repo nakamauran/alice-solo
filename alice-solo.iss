@@ -7,7 +7,7 @@
 ; ここへ書き写す。手で直さないこと（§10 の一元管理）。
 
 #define AppName      "Alice Solo"
-#define AppVersion   "1.0.3"
+#define AppVersion   "1.0.4"
 #define AppPublisher "nakamauran"
 #define AppExeName   "AliceSolo.exe"
 #define AppURL       "https://github.com/nakamauran/alice-solo"
@@ -65,7 +65,7 @@ Name: "desktopicon"; Description: "デスクトップにショートカットを
 Source: "dist\AliceSolo\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\AliceSolo\*"; DestDir: "{app}"; \
     Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"

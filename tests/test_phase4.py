@@ -119,10 +119,11 @@ check("snapshot は測り直さず最後の値", m.snapshot() == snap or not m.a
 print("== media_watcher ==")
 mw = MediaWatcher(enabled=True)
 check("Windows以外では無効", (sys.platform == "win32") or (mw.available is False))
-check("無効でも poll は空辞書", mw.poll() == {})
-check("now_playing も空", mw.now_playing() == {})
-check("HUD用の文字列も空", mw.display_text() == "")
+# winrt が入った Windows では実際に曲が取れるので、空の確認は無効にした側で行う
 mw2 = MediaWatcher(enabled=False)
+check("無効でも poll は空辞書", mw2.poll() == {})
+check("now_playing も空", mw2.now_playing() == {})
+check("HUD用の文字列も空", mw2.display_text() == "")
 check("設定で切れる", mw2.available is False)
 mw2._last = {"title": "夜に駆ける", "artist": "YOASOBI"}
 check("表示文字列の組み立て", mw2.display_text() == "YOASOBI - 夜に駆ける")
